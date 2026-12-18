@@ -5,12 +5,20 @@ description = "Face deepfake detection built to generalize to real-world media."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11,<3.13"
-dependencies = []
+dependencies = [
+    "numpy>=2.4.6",
+    "opencv-python-headless>=5.1.0.95",
+]
+
+[project.scripts]
+deeptrace = "deeptrace.cli:main"
 
 [dependency-groups]
 dev = [
+    "pillow>=13.0.0",
     "pytest>=8",
     "ruff>=0.6",
+    "scikit-image>=0.26.0",
 ]
 
 [build-system]
@@ -29,3 +37,6 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "model: needs the face detector model (downloaded once, ~230 KB)",
+]
