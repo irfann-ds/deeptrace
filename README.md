@@ -44,6 +44,10 @@ Options: `--frames`, `--size` (0 = native resolution), `--margin`, `--max-faces`
 - **No face tracking across frames.** In videos with several people, `--max-faces 1` keeps the largest face in each frame, which may not always be the same person.
 - YuNet is tuned for faces roughly 10–300 px. Large images are shrunk before detection, with a second, smaller pass for extreme close-ups.
 
+## Data use
+
+Research datasets such as FaceForensics++, Celeb-DF and WildDeepfake are used under their own non-commercial licenses. They are never committed to this repository, and no frames or face crops from them are published here. Evaluation-only datasets are never used for training.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/).
