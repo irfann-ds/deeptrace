@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -18,16 +19,38 @@ from deeptrace.faces.pipeline import IMAGE_EXTS, VIDEO_EXTS
 
 
 def _collect_inputs(paths: list[Path]) -> list[Path]:
-    """Expand folders into the image and video files they contain."""
+    """Expand folders into the image and video files they contain.
+
+    Folders we are not allowed to read are reported instead of silently skipped
+    (on macOS, for example, the Photos library is protected).
+    """
     exts = IMAGE_EXTS | VIDEO_EXTS
     files: list[Path] = []
     for p in paths:
-        if p.is_dir():
-            files.extend(sorted(f for f in p.rglob("*") if f.suffix.lower() in exts))
-        elif p.is_file():
+        if p.is_file():
             files.append(p)
-        else:
+            continue
+        if not p.is_dir():
             raise SystemExit(f"Not found: {p}")
+
+        unreadable: list[str] = []
+        found: list[Path] = []
+
+        def note_error(err: OSError, bad: list[str] = unreadable) -> None:
+            bad.append(str(err.filename))
+
+        for root, _dirs, names in os.walk(p, onerror=note_error):
+            found.extend(Path(root) / n for n in names if Path(n).suffix.lower() in exts)
+        for folder in unreadable:
+            logging.warning("Permission denied, skipped: %s", folder)
+        if unreadable:
+            logging.warning(
+                "macOS protects some folders, such as the Photos library. "
+                "Export the photos to a normal folder first (Photos > File > Export)."
+            )
+        if not found:
+            logging.warning("No images or videos found in %s", p)
+        files.extend(sorted(found))
     return files
 
 
@@ -43,11 +66,14 @@ def cmd_extract_faces(args: argparse.Namespace) -> int:
         max_faces=args.max_faces,
         num_frames=args.frames,
     )
+    files = _collect_inputs(args.inputs)
+    if not files:
+        logging.error("Nothing to process: no image or video files in the given inputs.")
+        return 1
+
     detector = FaceDetector(score_threshold=args.min_score)
     out_dir: Path = args.out
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    files = _collect_inputs(args.inputs)
     total = 0
     with (out_dir / "faces.jsonl").open("a", encoding="utf-8") as index:
         for path in files:
@@ -66,6 +92,9 @@ def cmd_extract_faces(args: argparse.Namespace) -> int:
             print(f"{path}: {len(crops)} face crop(s)")
 
     print(f"Saved {total} crop(s) from {len(files)} file(s) to {out_dir}")
+    if total == 0:
+        logging.error("No faces were found in any of the files.")
+        return 1
     return 0
 
 
