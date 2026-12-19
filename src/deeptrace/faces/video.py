@@ -67,14 +67,19 @@ def video_info(path: str | Path) -> VideoInfo:
     return info
 
 
-def iter_frames(path: str | Path, num_frames: int = 32) -> Iterator[tuple[int, float, np.ndarray]]:
+def iter_frames(
+    path: str | Path, num_frames: int = 32, first: int | None = None
+) -> Iterator[tuple[int, float, np.ndarray]]:
     """Yield (frame_index, timestamp_seconds, BGR frame) for evenly spaced frames.
+
+    `first` limits the sampling to the first N frames of the video.
 
     Reads the video front to back and only decodes the frames we keep. That is
     slower than seeking but exact: seeking lands on the wrong frame in many codecs.
     """
     info = video_info(path)
-    wanted = sample_frame_indices(info.frame_count, num_frames)
+    count = info.frame_count if first is None else min(first, info.frame_count)
+    wanted = sample_frame_indices(count, num_frames)
     if not wanted:
         return
     targets = set(wanted)

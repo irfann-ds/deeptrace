@@ -26,6 +26,9 @@ class Video:
     fake: bool
     method: str  # "real" or the name of the manipulation
     source_ids: tuple[str, ...]  # original videos (FF++) or actors (DFD) it was made from
+    # FF++ only: the same video with a different face, to see which person was changed.
+    # Fakes are compared with their original, originals with their Deepfakes version.
+    compare_to: Path | None = None
 
 
 def ffpp_pairs(split: str) -> list[tuple[str, str]]:
@@ -42,13 +45,15 @@ def ffpp_videos(root: Path, split: str) -> list[Video]:
     """All FaceForensics++ videos of one split: the originals and their fakes."""
     videos = []
     for a, b in ffpp_pairs(split):
-        for vid in (a, b):
+        for vid, other in ((a, b), (b, a)):
             path = _video_dir(root, "original", "youtube") / f"{vid}.mp4"
-            videos.append(Video(path, split, False, "real", (vid,)))
+            fake = _video_dir(root, "manipulated", "Deepfakes") / f"{vid}_{other}.mp4"
+            videos.append(Video(path, split, False, "real", (vid,), fake))
         for method in FFPP_METHODS:
             for ids in ((a, b), (b, a)):
                 path = _video_dir(root, "manipulated", method) / f"{'_'.join(ids)}.mp4"
-                videos.append(Video(path, split, True, method, ids))
+                original = _video_dir(root, "original", "youtube") / f"{ids[0]}.mp4"
+                videos.append(Video(path, split, True, method, ids, original))
     return videos
 
 
