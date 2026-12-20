@@ -16,7 +16,7 @@ Most deepfake detectors score near-perfectly on their own test set and then fail
 
 - [x] Phase 0: project setup
 - [x] Phase 1: face detection and cropping pipeline (images and video)
-- [ ] Phase 2: datasets, proper splits, self-blended training data
+- [x] Phase 2: datasets, proper splits, self-blended training data
 - [ ] Phase 3: baseline detector and cross-dataset evaluation
 - [ ] Phase 4: foundation-model detectors (CLIP / DINOv2) and comparison
 - [ ] Phase 5: robustness, calibration and explainability
@@ -40,7 +40,7 @@ Options: `--frames`, `--size` (0 = native resolution), `--margin`, `--max-faces`
 
 **Known limitations:**
 
-- **No head-tilt alignment yet.** YuNet's five landmarks barely follow head roll (a face rotated 20° reads as about 2°), so aligning on them would make crops worse. This comes back with a dense landmark model in Phase 2.
+- **No head-tilt alignment yet.** YuNet's five landmarks barely follow head roll (a face rotated 20° reads as about 2°). Measured with MediaPipe, 95% of FaceForensics++ heads tilt less than 11°, so training uses small random rotations instead of straightening every face.
 - **No face tracking across frames.** In videos with several people, `--max-faces 1` keeps the largest face in each frame, which may not always be the same person.
 - YuNet is tuned for faces roughly 10–300 px. Large images are shrunk before detection, with a second, smaller pass for extreme close-ups.
 
@@ -57,6 +57,21 @@ Options: `--frames`, `--size` (0 = native resolution), `--margin`, `--max-faces`
 
 FaceForensics++ uses its [official splits](https://github.com/ondyari/FaceForensics/tree/master/dataset/splits). A test checks that no source video appears in two splits, because that kind of leak makes a detector look better than it is.
 
+## Training data
+
+With the videos in `data/ffpp`, two commands prepare the training images:
+
+```bash
+uv sync --extra train
+uv run python -m deeptrace.crop_dataset data/ffpp data/crops   # face crops, a few hours
+uv run python -m deeptrace.landmark_dataset data/crops         # 478 face landmarks per crop
+```
+
+- **The right face:** some FaceForensics++ videos show two people and only one is fake. Each fake frame is compared with the original, and the face that changed most is kept. DFD fakes can't be compared this way, so there every face is kept (up to 5 per frame).
+- **Self-blended images:** [`self_blend.py`](src/deeptrace/self_blend.py) pastes a slightly changed copy of a real face onto itself. A detector trained on these has to learn pasting marks instead of one deepfake tool. The idea is from [Shiohara and Yamasaki, CVPR 2022](https://arxiv.org/abs/2204.08376). The code and settings here are our own, so results will differ from the paper.
+- **Fair pairs:** [`dataset.py`](src/deeptrace/dataset.py) always returns a real face and a fake of the same person, with the same random changes (compression, blur, colour). The fake is a FaceForensics++ fake or a self-blended image, and both options use the same real faces.
+- **Landmarks** come from [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0). They are only needed for training.
+
 ## Data use
 
 Research datasets such as FaceForensics++, Celeb-DF and WildDeepfake are used under their own non-commercial licenses. They are never committed to this repository, and no frames or face crops from them are published here. Evaluation-only datasets are never used for training.
@@ -66,8 +81,8 @@ Research datasets such as FaceForensics++, Celeb-DF and WildDeepfake are used un
 Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync          # create the environment and install dependencies
-uv run pytest    # run the tests
+uv sync --extra train   # create the environment, including PyTorch and MediaPipe
+uv run pytest           # run the tests
 uv run ruff check .
 ```
 
