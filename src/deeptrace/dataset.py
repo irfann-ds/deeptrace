@@ -5,7 +5,7 @@ video. The fake is either a FaceForensics++ fake or a self-blended image. Both
 options use exactly the same real images, so the two ways of training can be
 compared fairly.
 
-EvalCrops gives every crop of one split, unchanged, for measuring results.
+EvalCrops gives crops unchanged, for measuring results.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import torch
 from torch.utils.data import Dataset, default_collate
 
 from deeptrace.augment import augment
+from deeptrace.faces.video import sample_frame_indices
 from deeptrace.self_blend import self_blend
 
 # Nearly all FF++ crops smaller than this show a blurry background face, not the changed one.
@@ -53,6 +54,21 @@ def list_crops(root: Path, dataset: str, split: str) -> list[Crop]:
                     ids = tuple(row["source_ids"])
                     crops.append(Crop(c["crop"], row["video"], row["method"], ids))
     return sorted(crops, key=lambda c: c.name)
+
+
+def wilddeepfake_crops(root: Path, frames: int = 32) -> list[Crop]:
+    """Up to `frames` evenly spread faces from every WildDeepfake test clip.
+
+    Expects the unpacked test archives: <archive>/<real or fake>/<clip>/<frame>.png
+    """
+    crops = []
+    for clip in sorted(p for p in root.glob("*/*/*") if p.is_dir()):
+        images = sorted(clip.glob("*.png"), key=lambda p: int(p.stem))
+        method = {"real": "real", "fake": "WildDeepfake"}[clip.parent.name]
+        video = str(clip.relative_to(root))
+        for i in sample_frame_indices(len(images), frames):
+            crops.append(Crop(str(images[i].relative_to(root)), video, method, ()))
+    return crops
 
 
 def _read(path: Path) -> np.ndarray:
@@ -125,11 +141,11 @@ def collate_pairs(
 
 
 class EvalCrops(Dataset):
-    """Every crop of one split as (image, label, index). `crops[index]` tells the video."""
+    """Unchanged crops as (image, label, index). `crops[index]` tells the video."""
 
-    def __init__(self, root: str | Path, dataset: str, split: str) -> None:
+    def __init__(self, root: str | Path, crops: list[Crop]) -> None:
         self.root = Path(root)
-        self.crops = list_crops(self.root, dataset, split)
+        self.crops = crops
 
     def __len__(self) -> int:
         return len(self.crops)

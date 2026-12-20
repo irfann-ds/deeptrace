@@ -6,7 +6,13 @@ import pytest
 import torch
 from torch.utils.data import DataLoader
 
-from deeptrace.dataset import EvalCrops, TrainPairs, collate_pairs
+from deeptrace.dataset import (
+    EvalCrops,
+    TrainPairs,
+    collate_pairs,
+    list_crops,
+    wilddeepfake_crops,
+)
 
 
 @pytest.fixture
@@ -89,7 +95,7 @@ def test_batches_are_balanced_and_random(crops_root):
 
 
 def test_eval_gives_every_crop_unchanged(crops_root):
-    data = EvalCrops(crops_root, "dfd", "test")
+    data = EvalCrops(crops_root, list_crops(crops_root, "dfd", "test"))
     assert len(data) == 3  # small faces stay in the DFD test set
     image, label, index = data[1]
     assert label == 0.0 and data.crops[index].name.endswith("f000001_face0.png")
@@ -102,3 +108,15 @@ def test_eval_gives_every_crop_unchanged(crops_root):
 def test_rejects_unknown_fakes(crops_root):
     with pytest.raises(ValueError, match="fakes must be"):
         TrainPairs(crops_root, "typo")
+
+
+def test_wilddeepfake_crops_are_spread_over_each_clip(tmp_path):
+    for clip, count in (("1/real/7", 100), ("1/fake/7", 3)):
+        (tmp_path / clip).mkdir(parents=True)
+        for i in range(count):
+            (tmp_path / clip / f"{i}.png").touch()
+    crops = wilddeepfake_crops(tmp_path, frames=4)
+    assert [c.fake for c in crops] == [True] * 3 + [False] * 4
+    numbers = [int(c.name.split("/")[-1][:-4]) for c in crops if not c.fake]
+    assert numbers == sorted(numbers) and numbers[-1] - numbers[0] > 50
+    assert {c.video for c in crops} == {"1/real/7", "1/fake/7"}
