@@ -36,6 +36,16 @@ YUNET = ModelAsset(
     sha256="ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
 )
 
+# MediaPipe Face Landmarker (Apache 2.0), version 1.
+FACE_LANDMARKER = ModelAsset(
+    filename="face_landmarker_v1.task",
+    url=(
+        "https://storage.googleapis.com/mediapipe-models/face_landmarker/"
+        "face_landmarker/float16/1/face_landmarker.task"
+    ),
+    sha256="64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+)
+
 
 def cache_dir() -> Path:
     """Where downloaded models live. Override with the DEEPTRACE_CACHE env variable."""

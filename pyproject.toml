@@ -13,6 +13,14 @@ dependencies = [
 [project.scripts]
 deeptrace = "deeptrace.cli:main"
 
+# Only needed to prepare training data and train, not to run a detector.
+[project.optional-dependencies]
+train = [
+    "mediapipe>=1.5.0",
+    "torch>=2.16.0",
+    "torchvision>=0.29.2",
+]
+
 [dependency-groups]
 dev = [
     "pillow>=13.0.0",
@@ -28,6 +36,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/deeptrace"]
 
+[tool.uv]
+# MediaPipe asks for opencv-contrib-python, which would overwrite the headless OpenCV we use.
+override-dependencies = ["opencv-contrib-python ; sys_platform == 'never'"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
@@ -38,5 +50,5 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
-    "model: needs the face detector model (downloaded once, ~230 KB)",
+    "model: needs a downloaded model file (face detector ~230 KB, landmarks ~4 MB)",
 ]
