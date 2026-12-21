@@ -74,18 +74,27 @@ uv run python -m deeptrace.landmark_dataset data/crops         # 478 face landma
 
 ## Baseline results
 
-An EfficientNet-B0 trained on the FaceForensics++ fakes, scored per video. This is the starting point to beat, not a finished detector.
+The same EfficientNet-B0, trained three ways on the same real faces. Only the fakes differ. Scores are per video, and each model was picked by its FaceForensics++ validation score, never by the unseen test sets.
 
-| Test set | AUC | Fakes caught at 1% false alarms |
-|---|---|---|
-| FaceForensics++ test (same deepfake tools as training) | 0.987 | 85% |
-| Google DeepFakes Detection (unseen) | 0.866 | 26% |
-| WildDeepfake test (unseen, internet videos) | 0.800 | 15% |
+| Fakes used in training | FaceForensics++ test | DFD (unseen) | WildDeepfake (unseen) |
+|---|---|---|---|
+| FaceForensics++ fakes | **0.987** / **85%** | **0.866** / 26% | **0.800** / **15%** |
+| Self-blended images ([first recipe](#what-went-wrong-with-self-blending)) | 0.826 / 28% | 0.818 / 16% | 0.675 / 7% |
+| Both, half each (second recipe) | 0.969 / 74% | 0.813 / **29%** | 0.751 / 6% |
 
-AUC is the chance that a random fake scores higher than a random real video (0.5 is guessing). The FaceForensics++ test set has only 140 real videos, so its 1% column rests on a single allowed false alarm. WildDeepfake comes as ready-made face crops, framed a bit tighter than ours.
+Each cell is AUC / share of fakes caught when 1% of real videos are wrongly flagged. AUC is the chance that a random fake scores higher than a random real video (0.5 is guessing). The FaceForensics++ test set has only 140 real videos, so its 1% figures rest on a single allowed false alarm. WildDeepfake comes as ready-made face crops, framed a bit tighter than ours.
+
+**So far, the simplest model generalizes best.** Self-blended images, the idea from [Shiohara and Yamasaki](https://arxiv.org/abs/2204.08376), did not help in our version. The paper used a larger model, larger images and much longer training, so this is not a verdict on the idea itself.
+
+### What went wrong with self-blending
+
+- The first self-blend model scored blurry faces as fake. Across FaceForensics++ test fakes, its score rose with how much blurrier the face was than its surroundings (rank correlation 0.26), while the first model ignored blur. It caught Deepfakes (AUC 0.985), whose faces are the blurriest, and missed sharp FaceSwap fakes (0.673).
+- Most of that blur came from moving the pasted copy with linear resampling. The second recipe moves it in only half of the images, with Lanczos resampling, and blurs less. Self-blends with a much blurrier face dropped from 37% to 16%.
+- With the second recipe alone, validation after 3 epochs was lower overall (0.788 against 0.827), though FaceSwap rose from 0.698 to 0.819. That run was stopped there.
+- The model trained on both kinds of fake is badly calibrated on new data: with a 0.5 cut-off it flags 70% of real DFD videos (the first model: 31%). This is not caused by small background faces. Its scores on real DFD faces are high at every face size, so a fixed cut-off will need calibration (Phase 5).
 
 ```bash
-uv run python -m deeptrace.train data/crops data/runs/ffpp --fakes ffpp   # about 4 hours on an M2 Mac
+uv run python -m deeptrace.train data/crops data/runs/ffpp --fakes ffpp   # about 4 hours on an M2 Mac; also self_blend or both
 uv run python -m deeptrace.evaluate data/runs/ffpp/best.pt data/crops data/wilddeepfake_test
 ```
 
