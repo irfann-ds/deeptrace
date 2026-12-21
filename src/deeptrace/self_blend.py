@@ -78,14 +78,19 @@ def change_look(image: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     out = grey + (out - grey) * rng.uniform(0.8, 1.2)
     out = np.clip(out, 0, 255).astype(np.uint8)
 
+    # Blur only sometimes and mildly. With strong, frequent blur, a detector learned
+    # "blurry face means fake" and missed sharp fakes such as FaceSwap.
     h, w = out.shape[:2]
-    if rng.random() < 0.6:  # lose detail, like a face generated at a low resolution
-        scale = rng.uniform(0.3, 0.8)
+    detail = rng.random()
+    if detail < 0.25:  # lose detail, like a face generated at a low resolution
+        scale = rng.uniform(0.5, 0.9)
         small = cv2.resize(out, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
         return cv2.resize(small, (w, h), interpolation=cv2.INTER_CUBIC)
-    soft = cv2.GaussianBlur(out, (0, 0), 1.5)  # sharpen
-    amount = rng.uniform(0.2, 0.8)
-    return cv2.addWeighted(out, 1 + amount, soft, -amount, 0)
+    if detail < 0.6:
+        soft = cv2.GaussianBlur(out, (0, 0), 1.5)  # sharpen
+        amount = rng.uniform(0.2, 0.8)
+        return cv2.addWeighted(out, 1 + amount, soft, -amount, 0)
+    return out  # colour change only
 
 
 def self_blend(
@@ -108,13 +113,17 @@ def self_blend(
     else:
         background = change_look(image, rng)
 
-    # Move and resize the copy a little, so its features don't line up perfectly.
-    center = landmarks.mean(axis=0)
-    move = cv2.getRotationMatrix2D(
-        (float(center[0]), float(center[1])), rng.uniform(-2, 2), rng.uniform(0.96, 1.04)
-    )
-    move[:, 2] += rng.uniform(-0.02, 0.02, 2) * np.ptp(landmarks[:, 1])
-    face = cv2.warpAffine(face, move, (w, h), borderMode=cv2.BORDER_REFLECT)
+    # In half of them, move and resize the copy a little, so its features don't line up
+    # perfectly. Moving also softens the image, so do it sharply and not every time.
+    if rng.random() < 0.5:
+        center = landmarks.mean(axis=0)
+        move = cv2.getRotationMatrix2D(
+            (float(center[0]), float(center[1])), rng.uniform(-2, 2), rng.uniform(0.96, 1.04)
+        )
+        move[:, 2] += rng.uniform(-0.02, 0.02, 2) * np.ptp(landmarks[:, 1])
+        face = cv2.warpAffine(
+            face, move, (w, h), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT
+        )
 
     mask = paste_mask((h, w), landmarks, rng)
     weight = mask[..., None]
