@@ -1,9 +1,9 @@
 """PyTorch datasets that read the saved face crops.
 
 TrainPairs gives one real and one fake image of the same person in the same
-video. The fake is either a FaceForensics++ fake or a self-blended image. Both
-options use exactly the same real images, so the two ways of training can be
-compared fairly.
+video. The fake is a FaceForensics++ fake, a self-blended image, or either one
+at random ("both"). All options use exactly the same real images, so the ways of
+training can be compared fairly.
 
 EvalCrops gives crops unchanged, for measuring results.
 """
@@ -26,7 +26,7 @@ from deeptrace.self_blend import self_blend
 
 # Nearly all FF++ crops smaller than this show a blurry background face, not the changed one.
 MIN_FACE_WIDTH = 40
-FAKE_KINDS = ("ffpp", "self_blend")
+FAKE_KINDS = ("ffpp", "self_blend", "both")
 
 
 @dataclass(frozen=True)
@@ -120,7 +120,10 @@ class TrainPairs(Dataset):
         rng = np.random.default_rng(int(torch.randint(2**62, ()).item()))
         crop = self.reals[i]
         real = _read(self.root / crop.name)
-        if self.fakes == "self_blend":
+        kind = self.fakes
+        if kind == "both":
+            kind = "self_blend" if rng.random() < 0.5 else "ffpp"
+        if kind == "self_blend":
             fake, _ = self_blend(real, self._landmarks[i].astype(np.float32), rng)
         else:
             methods = self._fakes_of[crop.source_ids[0]]

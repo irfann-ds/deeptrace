@@ -72,7 +72,7 @@ def test_both_kinds_of_fakes_use_the_same_real_images(crops_root):
     assert TrainPairs(crops_root, "ffpp").reals == TrainPairs(crops_root, "self_blend").reals
 
 
-@pytest.mark.parametrize("fakes", ["ffpp", "self_blend"])
+@pytest.mark.parametrize("fakes", ["ffpp", "self_blend", "both"])
 def test_pairs_show_the_same_person(crops_root, fakes):
     pairs = TrainPairs(crops_root, fakes)
     for i, crop in enumerate(pairs.reals):
